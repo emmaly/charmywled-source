@@ -1,0 +1,9 @@
+# PlatformIO, and the Node.js that WLED's own build needs for its web pages.
+# node:22-bookworm. Its venv brings the setuptools that builds platformio, which
+# is published as source only.
+FROM docker.io/library/node@sha256:43ec2f95b8038531965a53e6f0ac513eaf732ca2e94684e3f68f8720884201a7
+COPY requirements.txt /req.txt
+RUN apt-get update -q && apt-get install -yq --no-install-recommends python3-venv \
+ && python3 -m venv /pio && /pio/bin/pip install -q --no-deps --require-hashes --no-build-isolation -r /req.txt
+ENV PATH=/pio/bin:$PATH NPM_CONFIG_IGNORE_SCRIPTS=true PLATFORMIO_CORE_DIR=/piohome PLATFORMIO_SETTING_ENABLE_TELEMETRY=no
+WORKDIR /wled

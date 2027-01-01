@@ -1,0 +1,1 @@
+{"type":"report","rep":7,"part":1,"name":"Desk","leds":102,"allow":["power","color","presets","tell_state","tell_buttons"],"max_bri":80}

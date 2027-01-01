@@ -1,0 +1,1 @@
+{"type":"hello","v":1,"usermod":"0.1.0","wled":"16.0.1","chip":"esp32c3","boot":"9f2c61d07ab34e58","can":["on","off","toggle","bri","color","fx","pal","preset","flash","turned_on","turned_off","bri_changed","color_changed","fx_changed","preset_applied","button","with_on"]}
