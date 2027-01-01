@@ -18,7 +18,8 @@ when a pin in the code has no entry here, or when a `go.sum` appears.
 - Date: 2026-12-24
 - What was checked: only the parts the usermod touches (web server handlers, PIN,
   presets, names, update). It was not read in full: Emmaly already runs WLED in the
-  house, and this is its released source with no change. License EUPL-1.2.
+  house, and this is its released source. We change only its update page, with
+  `build/wled.patch`. License EUPL-1.2.
 - Why it is worth it: it is the product.
 
 ### WLED's own build inputs

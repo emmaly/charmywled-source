@@ -76,6 +76,7 @@ class Agent {
   bool CancelLink();  // also says no in Confirm
   bool KeepLink();
   bool Disconnect();  // forgets the link, and ends it on the server
+  bool Ending();  // whether a link is still to be ended on its server
   bool SetServer(const char* server);  // forgets the link too
   bool Switch(bool on);
   bool Allow(uint8_t rows, uint8_t maxBri, const char* name);

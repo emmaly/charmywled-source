@@ -18,7 +18,7 @@ constexpr time_t kSane = 1790000000;  // before this the clock was never set
 bool Tells(uint8_t rows, const Event& e) { return rows >> (e.kind == Told::Button ? TellButtons : TellState) & 1; }
 }  // namespace
 
-const char kVersion[] = "0.3.0";
+const char kVersion[] = "0.4.0";
 
 // What the task needs, held only while it runs.
 struct Work {
@@ -184,6 +184,11 @@ bool Agent::Disconnect() {
   if (!Save(set_)) trouble_ = Trouble::NotSaved;
   WakeLocked();
   return true;
+}
+
+bool Agent::Ending() {
+  Lock l(*this);
+  return old_[0].token[0] != 0;
 }
 
 bool Agent::SetServer(const char* server) {

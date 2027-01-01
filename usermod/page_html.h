@@ -80,6 +80,12 @@ summary{cursor:pointer}
 <button>Change server</button>
 </form>
 </details>
+<details id="wipe" hidden>
+<summary>Give this light away</summary>
+<p>A factory reset erases your Wi-Fi password, presets, and all other settings, and unlinks the light from Charmy. Only the LED setup stays, so the light works for its next owner. Custom LED maps are erased too.</p>
+<button id="reset">Factory reset</button>
+</details>
+
 <p><a href="/" style="color:var(--soft)">Back to WLED</a></p>
 </main>
 <script>
@@ -126,7 +132,7 @@ async function recent(){
 $("recent").ontoggle=()=>{if($("recent").open)recent()};
 function wait(){document.addEventListener("visibilitychange",()=>call({do:"status"}),{once:true})}
 function show(h,t){$("wait").hidden=true;if($("head").textContent!=h)$("head").textContent=h;$("say").textContent=t||""}
-function locked(wrong){drawn="";for(const i of["linking","allow","recent","more","open-warn"])$(i).hidden=true;$("acts").replaceChildren();$("trouble").textContent="";
+function locked(wrong){drawn="";for(const i of["linking","allow","recent","more","wipe","open-warn"])$(i).hidden=true;$("acts").replaceChildren();$("trouble").textContent="";
  $("pin").hidden=false;show("Enter this light's settings PIN",wrong?"That PIN was not accepted. Wait a few seconds before another try.":"")}
 function act(label,what,ask,main){const b=document.createElement("button");b.textContent=label;if(main)b.className="go";
  b.onclick=async()=>{if(ask&&!confirm(ask))return;b.disabled=true;await call({do:what});b.disabled=false};$("acts").append(b)}
@@ -136,7 +142,7 @@ function draw(){
  $("pin").hidden=true;
  $("linking").hidden=p!="linking";
  const linked=["connected","connecting","off"].includes(p);
- $("allow").hidden=$("recent").hidden=!linked;if(linked&&$("recent").open)recent();$("open-warn").hidden=s.pin;$("more").hidden=["starting","linking","confirm"].includes(p);
+ $("allow").hidden=$("recent").hidden=!linked;if(linked&&$("recent").open)recent();$("open-warn").hidden=s.pin;$("wipe").hidden=$("more").hidden=["starting","linking","confirm"].includes(p);
  $("trouble").textContent=TROUBLE[s.trouble]||"";
  ({unlinked:()=>show("Connect this light to Charmy","Your Twitch channel's Charmy can then work with it, as far as you allow."),
  starting:()=>show("Getting a code"),
@@ -163,6 +169,10 @@ f.onsubmit=async e=>{e.preventDefault();let rows=0;ROWS.forEach((_,i)=>{if(f["r"
 $("pin").onsubmit=async e=>{e.preventDefault();const v=e.target.pin.value;e.target.pin.value="";await call({do:"pin",pin:v})};
 $("server").onsubmit=async e=>{e.preventDefault();const v=e.target.elements.server.value.trim().toLowerCase().replace(/^https:\/\//,"").replace(/\/$/,"");
  document.activeElement.blur();if(!s.channel||confirm("Change the server and end the link to "+s.channel+"?")){if(!await call({do:"server",server:v}))$("trouble").textContent="That is not a server address."}};
+$("reset").onclick=async()=>{if(!confirm("Erase everything on this light but its LED setup? This cannot be undone."))return;
+ if(!await call({do:"reset"}))return;clearTimeout(timer);
+ for(const i of["linking","allow","recent","more","wipe","open-warn"])$(i).hidden=true;$("acts").replaceChildren();$("trouble").textContent="";
+ show("Erasing this light","This takes up to a minute. It is done when the Wi-Fi network WLED-AP appears. To set the light up again, join it with the password wled1234.")};
 call({do:"status"});
 </script>
 </body>

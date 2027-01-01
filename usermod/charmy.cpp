@@ -3,6 +3,7 @@
 #include "agent.h"
 #include "apply.h"
 #include "page.h"
+#include "reset.h"
 #include "wled.h"
 
 namespace {
@@ -10,12 +11,15 @@ namespace {
 class CharmyUsermod : public Usermod {
  public:
   void setup() override {
+    stopped_ = !charmy::FinishReset();
+    if (stopped_) return;
     agent_.Begin();
     Look();
-    charmy::ServePage(agent_);
+    charmy::ServePage(agent_, reset_);
   }
 
   void loop() override {
+    if (stopped_) return;
     lights_.Tick();
     uint32_t now = millis();
     if (synced_.exchange(false)) watch_.Note(now, charmy::Origin::Sync, "");
@@ -38,10 +42,13 @@ class CharmyUsermod : public Usermod {
     if (now - looked_ < 1000) return;
     looked_ = now;
     Look();
+    if (saved_.exchange(false) && !charmy::KeepLedSetup()) saved_ = true;
+    if (reset_) Reset(now);
   }
 
   // Only looks on: WLED still does what the button is set to do.
   bool handleButton(uint8_t b) override {
+    if (stopped_) return false;
     uint8_t type = buttons[b].type;
     if (b >= sizeof presses_ / sizeof presses_[0] || (type != BTN_TYPE_PUSH && type != BTN_TYPE_PUSH_ACT_HIGH && type != BTN_TYPE_TOUCH)) return false;
     charmy::Press p = presses_[b].Tick(millis(), isButtonPressed(b));
@@ -55,6 +62,7 @@ class CharmyUsermod : public Usermod {
   }
 
   void addToJsonInfo(JsonObject& root) override {
+    if (stopped_) return;
     charmy::Status s;
     agent_.Get(s);
     static const char* const say[] = {"Off", "Not linked", "Linking", "Linking", "Linking", "Connecting", "Connected", "Link ended"};
@@ -69,9 +77,25 @@ class CharmyUsermod : public Usermod {
     lights_.Changed();
   }
 
-  void onUpdateBegin(bool begin) override { agent_.Hold(begin); }
+  // WLED calls this when it saves its settings. Nothing of Charmy's goes there.
+  void addToConfig(JsonObject&) override { saved_ = true; }
+
+  void onUpdateBegin(bool begin) override { if (!stopped_) agent_.Hold(begin); }
 
  private:
+  // The reset is certain by now. Ends the link on the server first, if that does
+  // not take long.
+  void Reset(uint32_t now) {
+    if (!ending_) {
+      ending_ = true;
+      resetAt_ = now;
+      agent_.CancelLink();
+      agent_.Disconnect();
+      return;
+    }
+    if (!agent_.Ending() || now - resetAt_ > 15000) ESP.restart();
+  }
+
   void Look() {
     charmy::Seen s;
     memset(&s, 0, sizeof s);  // it is compared as bytes
@@ -86,7 +110,9 @@ class CharmyUsermod : public Usermod {
   charmy::Watch watch_;
   charmy::Presses presses_[32];  // a button's ID is at most 31
   std::atomic<bool> synced_{false};
-  uint32_t looked_ = 0;
+  std::atomic<bool> saved_{true}, reset_{false};
+  bool stopped_ = false, ending_ = false;
+  uint32_t looked_ = 0, resetAt_ = 0;
 };
 
 CharmyUsermod charmyUsermod;

@@ -3,6 +3,7 @@
 //	go run ./cmd/build                  the ESP32-C3 build, into dist/
 //	go run ./cmd/build -env esp32dev    another of WLED's own builds
 //	go run ./cmd/build -dev ca.pem      also trusts a test server; marked dev
+//	go run ./cmd/build -builds http://192.168.1.2:8000/   looks there for updates; marked dev
 //
 // What it fetches is pinned below and in build/, and kept in the user's cache.
 // It needs git and podman.
@@ -27,6 +28,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/emmaly/charmywled/internal/version"
 )
 
 const (
@@ -58,17 +61,18 @@ func main() {
 	log.SetFlags(0)
 	env := flag.String("env", "esp32c3dev", "the WLED build to add Charmy to")
 	dev := flag.String("dev", "", "PEM file of a test authority to trust as well")
+	builds := flag.String("builds", "", "where the update page looks, for a trial (default: our releases)")
 	flag.Parse()
 	if flag.NArg() > 0 || !regexp.MustCompile(`^\w+$`).MatchString(*env) {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if err := build(*env, *dev); err != nil {
+	if err := build(*env, *dev, *builds); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func build(env, dev string) error {
+func build(env, dev, builds string) error {
 	root, err := moduleRoot()
 	if err != nil {
 		return err
@@ -93,6 +97,13 @@ func build(env, dev string) error {
 	wled, err := fetchWLED(cache)
 	if err != nil {
 		return fmt.Errorf("fetching WLED: %w", err)
+	}
+	ver, err := version.Usermod(root)
+	if err != nil {
+		return fmt.Errorf("reading the version: %w", err)
+	}
+	if err := patchWLED(root, wled, ver, builds); err != nil {
+		return fmt.Errorf("changing the update page of WLED: %w", err)
 	}
 	bear, err := fetchBearSSL(cache)
 	if err != nil {
@@ -134,7 +145,7 @@ func build(env, dev string) error {
 		return err
 	}
 	name := "charmywled_" + wledTag + "_" + env
-	if dev != "" {
+	if dev != "" || builds != "" {
 		name += "_dev"
 	}
 	out := filepath.Join(root, "dist", name+".bin")

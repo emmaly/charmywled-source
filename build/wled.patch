@@ -1,0 +1,181 @@
+diff --git a/wled00/data/update.htm b/wled00/data/update.htm
+index 3465d6b..761030e 100644
+--- a/wled00/data/update.htm
++++ b/wled00/data/update.htm
+@@ -7,7 +7,8 @@
+ 	<script>
+ 		function B() { window.history.back(); }
+ 		var cnfr = false;
+-		var deviceInfo = null;
++		// Written by charmywled's cmd/build.
++		const installed = "CHARMY_VERSION";
+ 		function cR() {
+ 			if (!cnfr) {
+ 				var bt = gId('rev');
+@@ -23,33 +24,9 @@
+ 			fetch(getURL('/json/info'))
+ 				.then(response => response.json())
+ 				.then(data => {
+-					deviceInfo = data;
+ 					document.querySelector('.installed-version').textContent = `${data.brand} ${data.ver} (${data.vid})`;
+-					const repoUrl = data.repo && data.repo !== "unknown" ? "https://github.com/" + data.repo + "/releases/latest" : null;
+ 					document.querySelector('.release-name').textContent = data.release;
+-					// assemble update URL and update release badge
+-					if (repoUrl) {
+-						const badgeUrl = "https://img.shields.io/github/release/" + data.repo + ".svg?style=flat-square";
+-						document.querySelector('.release-repo').href = repoUrl;
+-						document.querySelector('.release-badge').src = badgeUrl;
+-						toggle('release-download'); // only show release download item after receiving a valid data.repo
+-						// fetch latest release from GitHub to build direct bin download link
+-						fetch(`https://api.github.com/repos/${data.repo}/releases/latest`)
+-							.then(r => r.json())
+-							.then(gh => {
+-								const ver = gh.tag_name.replace(/^v/, '');
+-								const suffix = `_${ver}_${data.release}.bin`;
+-								const asset = gh.assets.find(a => a.name.endsWith(suffix));
+-								if (asset) {
+-									const binUrl = asset.browser_download_url.replace(/^https?:\/\/[^/]+/, 'https://download.wled.me');
+-									const el = document.querySelector('.release-name');
+-									el.innerHTML = `<a href="${binUrl}">${data.release}</a>`;
+-								}
+-							})
+-							.catch(() => {}); // silently ignore if GitHub API unavailable
+-					} else {
+-						gId('Norelease-download').classList.add("hide"); // repo invalid -> hide everything
+-					}
++					checkUpdate(data.release);
+ 					// TODO - can this be done at build time?
+ 					if (data.arch == "esp8266") {
+ 						toggle('rev');
+@@ -67,7 +44,7 @@
+ 					// Fallback to compiled-in value if API call fails
+ 					document.querySelector('.installed-version').textContent = 'Unknown';
+ 					document.querySelector('.release-name').textContent = 'Unknown';
+-					gId('Norelease-download').classList.add("hide"); // fetch failed -> hide everything
++					cannotCheck();
+ 				});
+ 		}
+ 		function hideforms() {
+@@ -76,47 +53,68 @@
+ 			gId('bootupd').classList.add("hide");
+ 			toggle('upd');			
+ 		}
+-		async function autoUpdate() {
+-			const btn = gId('autoUpdBtn');
+-			const status = gId('autoUpdStatus');
++		// Charmy's builds. Written by charmywled's cmd/publish.
++		const builds = "https://raw.githubusercontent.com/emmaly/charmywled-source/firmware/";
++		var build = null;
++		function say(text) { gId('charmyStatus').textContent = text; }
++		function numbers(v) {
++			if (!/^\d+\.\d+\.\d+$/.test(v)) throw new Error('not a version: ' + v);
++			return v.split('.').map(Number);
++		}
++		function newer(a, b) {
++			a = numbers(a); b = numbers(b);
++			const i = a.findIndex((n, i) => n !== b[i]);
++			return i >= 0 && a[i] > b[i];
++		}
++		async function checkUpdate(release) {
++			try {
++				const r = await fetch(builds + 'latest.json', {cache: 'no-store', signal: AbortSignal.timeout(15000)});
++				if (!r.ok) throw new Error('HTTP ' + r.status);
++				const latest = await r.json();
++				const file = latest.files[release];
++				if (!file) return say(`There is no Charmy update for this chip (${release}).`);
++				if (!newer(latest.version, installed)) return say(`Charmy ${installed} is the newest version.`);
++				if (!/^[\w.-]+\/[\w.-]+\.bin$/.test(file.path) || !(file.size > 0)) throw new Error('not a build');
++				build = file;
++				say(`Charmy ${latest.version} is available. You have ${installed}.`);
++				gId('charmyBtn').textContent = 'Update to ' + latest.version;
++				gId('charmyBtn').classList.remove('hide');
++			} catch (e) {
++				console.log('Could not check for updates:', e);
++				cannotCheck();
++			}
++		}
++		function cannotCheck() {
++			say('Cannot check for updates. Is this device online? ');
++			const a = cE('a');
++			a.href = 'https://github.com/emmaly/charmywled-source/releases';
++			a.target = '_blank';
++			a.rel = 'noopener noreferrer';
++			a.textContent = 'Releases';
++			gId('charmyStatus').append(a);
++		}
++		async function installUpdate() {
++			const btn = gId('charmyBtn');
+ 			btn.disabled = true;
+-			status.textContent = '';
++			say('Downloading. Keep this page open.');
+ 			try {
+-				const info = deviceInfo;
+-				if (!info || !info.repo || info.repo === 'unknown') {
+-					status.textContent = 'No release repository available for this build.';
+-					btn.disabled = false;
+-					return;
+-				}
+-				status.textContent = 'Checking GitHub for latest release...';
+-				const ghResp = await fetch(`https://api.github.com/repos/${info.repo}/releases/latest`);
+-				if (!ghResp.ok) throw new Error(`GitHub API error: ${ghResp.status}`);
+-				const ghRelease = await ghResp.json();
+-				const releaseVer = ghRelease.tag_name.replace(/^v/, '');
+-				const assetSuffix = `_${releaseVer}_${info.release}.bin`;
+-				const asset = ghRelease.assets.find(a => a.name.endsWith(assetSuffix));
+-				if (!asset) {
+-					const available = ghRelease.assets.map(a => a.name).join(', ');
+-					status.textContent = `Firmware not found (*${assetSuffix}). Available: ${available}`;
+-					btn.disabled = false;
+-					return;
+-				}
+-				status.textContent = `Downloading ${asset.name} (${Math.round(asset.size/1024)} KB)...`;
+-				const fwUrl = asset.browser_download_url.replace(/^https?:\/\/[^/]+/, 'https://download.wled.me');
+-				const fwResp = await fetch(fwUrl);
+-				if (!fwResp.ok) throw new Error(`Download failed: ${fwResp.status}`);
+-				const blob = await fwResp.blob();
+-				const file = new File([blob], asset.name, {type: 'application/octet-stream'});
+-				const dt = new DataTransfer();
+-				dt.items.add(file);
+-				document.querySelector('input[name="update"]').files = dt.files;
+-				status.textContent = `Downloaded ${asset.name}. Uploading to device...`;
+-				hideforms();
+-				gId('upd').submit();
+-			} catch(e) {
+-				status.textContent = 'Auto-update failed: ' + e.message;
++				const r = await fetch(builds + build.path, {signal: AbortSignal.timeout(180000)});
++				if (!r.ok) throw new Error('HTTP ' + r.status);
++				const blob = await r.blob();
++				if (blob.size !== build.size) throw new Error(`${blob.size} bytes, not ${build.size}`);
++				const files = new DataTransfer();
++				files.items.add(new File([blob], build.path.split('/')[1], {type: 'application/octet-stream'}));
++				gN('update').files = files.files;
++			} catch (e) {
++				console.log('Could not download the update:', e);
++				say('The download failed. Nothing was changed. Try again.');
+ 				btn.disabled = false;
++				return;
+ 			}
++			gId('skipValidation').checked = false;
++			gId('sV').value = '';
++			hideforms();
++			gId('upd').submit();
+ 		}
+ 	</script>
+ 	<style>
+@@ -135,14 +133,8 @@
+ 		<p>
+ 		Installed version: <span class="sip installed-version">Loading...</span><br>
+ 		Release: <span class="sip release-name">Loading...</span><br>
+-		<span id="Norelease-download">Latest release: Checking...<br></span>
+-		<span id="release-download" class="hide">
+-		Latest version: <a class="release-repo" href="https://github.com/wled/WLED/releases/latest" target="_blank" rel="noopener noreferrer"
+-		style="vertical-align: text-bottom; display: inline-flex;">
+-		<img class="release-badge" alt="View latest"></a><br>
+-		<button type="button" id="autoUpdBtn" onclick="autoUpdate()">Auto update</button>
+-		<span id="autoUpdStatus" style="display:block;margin-top:4px;font-size:13px;"></span>
+-		</span>
++		<span id="charmyStatus">Checking for updates...</span><br>
++		<button type="button" id="charmyBtn" class="hide" onclick="installUpdate()">Update</button>
+ 		</p>
+ 		<hr class="sml">
+ 		<h3>Manual upload</h3>

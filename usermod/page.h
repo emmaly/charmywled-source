@@ -3,5 +3,6 @@
 #include "agent.h"
 
 namespace charmy {
-void ServePage(Agent& agent);  // call once, from setup
+// Call once, from setup. The page sets reset to ask the loop for a factory reset.
+void ServePage(Agent& agent, std::atomic<bool>& reset);
 }

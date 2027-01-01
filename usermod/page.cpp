@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "page_html.h"
+#include "reset.h"
 #include "wled.h"
 
 namespace charmy {
@@ -13,7 +14,7 @@ const char* const kTroubles[] = {"", "wifi", "time", "server", "certificate", "a
 
 class Page final : public AsyncWebHandler {
  public:
-  explicit Page(Agent& a) : agent_(a) {}
+  Page(Agent& a, std::atomic<bool>& reset) : agent_(a), reset_(reset) {}
 
   bool canHandle(AsyncWebServerRequest* r) override {
     bool page = r->method() == HTTP_GET && r->url() == "/charmy";
@@ -60,6 +61,7 @@ class Page final : public AsyncWebHandler {
     if (act == "connect") return agent_.StartLink();
     if (act == "cancel") return agent_.CancelLink();
     if (act == "keep") return agent_.KeepLink();
+    if (act == "reset") return AskForReset() && (reset_ = true);
     if (act == "disconnect") return agent_.Disconnect();
     if (act == "on") return agent_.Switch(true);
     if (act == "off") return agent_.Switch(false);
@@ -115,10 +117,11 @@ class Page final : public AsyncWebHandler {
   }
 
   Agent& agent_;
+  std::atomic<bool>& reset_;
 };
 
 }  // namespace
 
-void ServePage(Agent& agent) { server.addHandler(new Page(agent)); }
+void ServePage(Agent& agent, std::atomic<bool>& reset) { server.addHandler(new Page(agent, reset)); }
 
 }  // namespace charmy
